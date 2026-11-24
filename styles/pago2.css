@@ -1,0 +1,83 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    background-color: #faf7f3;
+    font-family: Arial, sans-serif;
+    color: #3f302d;
+    margin: 0;
+    padding: 20px;
+}
+
+.pago {
+    background-color: white;
+    max-width: 400px;
+    margin: 50px auto;
+    padding: 20px;
+    border-radius: 12px;
+    border: 1px solid #eee5df;
+}
+
+h3 {
+    color: #803044;
+    font-size: 16px;
+}
+
+p, label {
+    font-size: 12px;
+}
+
+form {
+    display: flex;
+    flex-direction: column;
+}
+
+input {
+    width: 100%;
+    padding: 10px;
+    margin: 8px 0 15px;
+    border: 1px solid #eee5df;
+    border-radius: 7px;
+}
+
+button {
+    background-color: #803044;
+    color: white;
+    padding: 10px;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #682638;
+}
+
+
+.historial {
+    margin-top: 25px;
+    border-top: 1px solid #eee5df;
+    padding-top: 15px;
+}
+
+.solicitud {
+    background-color: #faf7f3;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 7px;
+}
+
+.solicitud button {
+    margin-right: 5px;
+    font-size: 11px;
+}
+
+.eliminar {
+    background-color: #b94b4b;
+}
+
+#mensaje, #almacenamiento {
+    color: green;
+    font-size: 12px;
+}
