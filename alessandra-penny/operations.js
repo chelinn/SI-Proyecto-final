@@ -3,7 +3,26 @@ import { products, productById, packId, packSize, packFlavors } from './products
 export const storageKey = 'alessandra-penny-demo-v1';
 const originalReferences = { chocolate: 50, pistacho: 40, galleta: 40, tiramisu: 20, alfajor: 20 };
 export const references = Object.fromEntries(products.map(({ id, reference }) => [id, reference ?? originalReferences[id] ?? 20]));
-export const paymentMethods = ['Billetera digital', 'Tarjeta', 'Transferencia'];
+export const paymentMethods = ['Billetera digital', 'Tarjeta', 'Transferencia', 'Efectivo'];
+export const walletPayment = 0;
+export const cardPayment = 1;
+const legacyTransferPayment = 2;
+export const cashPayment = 3;
+export const checkoutMethods = [walletPayment, cardPayment, cashPayment];
+export const wallets = ['Yape', 'Plin'];
+
+export function completedPayment(hold, { number = '', holder = '', cvv = '' } = {}) {
+  const method = hold?.payment;
+  if (method === cardPayment) {
+    const digits = number.replace(/ /g, '');
+    if (!/^\d{13,19}$/.test(digits) || !holder.trim() || !/^\d{3,4}$/.test(cvv)) return null;
+    return { lastFour: digits.slice(-4) };
+  }
+  if (method === cashPayment) return {};
+  const draft = hold?.paymentDrafts?.[walletPayment];
+  if (method !== walletPayment || !wallets.includes(draft?.wallet) || !/^\d{3,12}$/.test(draft.operation || '')) return null;
+  return { wallet: draft.wallet, operation: draft.operation };
+}
 export const entries = items => Object.entries(items).filter(([id, qty]) => Object.hasOwn(productById, id) && Number.isSafeInteger(qty) && qty > 0);
 export const totalFor = items => entries(items).reduce((sum, [id, qty]) => sum + productById[id].price * qty, 0);
 export const feeFor = (items, method) => entries(items).length && method === 'delivery' ? 800 : 0;
@@ -25,6 +44,11 @@ export function readState() {
     state.balance[id] ??= Math.max(0, stock - state.orders.reduce((sum, order) => sum + ((order.stockItems || order.items)[id] || 0), 0));
   }
   if (state.reservation && !completePacks(state.reservation.items, state.reservation.packs || [])) state.reservation = null;
+  if (state.reservation?.payment === legacyTransferPayment) state.reservation.payment = null;
+  if (state.reservation?.paymentDrafts) {
+    delete state.reservation.paymentDrafts[cardPayment];
+    delete state.reservation.paymentDrafts[legacyTransferPayment];
+  }
   state.nextOrder ??= state.orders.reduce((max, order) => Math.max(max, order.number), 0) + 1;
   if (state.reservation && !state.reservation.number) {
     state.reservation.number = state.nextOrder++;
@@ -85,7 +109,7 @@ export function reserveCart(state) {
   const created = Date.now();
   return state.reservation = {
     number: state.nextOrder++, items: { ...state.cart }, packs: structuredClone(state.packs), stockItems, fulfillment: state.fulfillment,
-    payment: null, created, expires: created + 600000,
+    payment: null, paymentDrafts: {}, created, expires: created + 600000,
   };
 }
 
@@ -106,13 +130,14 @@ export function createLot(state, id, source = null) {
   return lot;
 }
 
-export function payHold(state, number) {
+export function payHold(state, number, card) {
   const hold = activeHold(state);
-  if (!hold || hold.number !== number || !Object.hasOwn(paymentMethods, hold.payment)) return null;
+  const paymentDetails = completedPayment(hold, card);
+  if (!hold || hold.number !== number || !paymentDetails) return null;
   const { items, packs = [], stockItems = items, fulfillment, payment } = hold;
   if (entries(stockItems).some(([id, qty]) => state.balance[id] < qty)) return null;
   const placed = Date.now();
-  const order = { number, items, packs, stockItems, fulfillment, payment, placed, total: totalFor(items) + feeFor(items, fulfillment), stage: 1, history: [placed, placed] };
+  const order = { number, items, packs, stockItems, fulfillment, payment, paymentDetails, placed, total: totalFor(items) + feeFor(items, fulfillment), stage: 1, history: [placed, placed] };
   state.orders.unshift(order);
   for (const [id, qty] of entries(stockItems)) {
     moveStock(state, id, -qty, 'sale', number);

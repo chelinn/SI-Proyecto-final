@@ -33,7 +33,7 @@ Abre [la tienda](http://localhost:8080/) y [el dashboard](http://localhost:8080/
 1. Agrega postres y abre el carrito. Cambia cantidades y alterna entre envío de prueba por S/ 8.00 y recojo gratis.
 2. Usa «Probar un producto agotado» en el carrito para practicar con Tiramisú de café. Puedes sustituirlo, retirarlo o anotarte en la lista de espera. La lista registra interés localmente y no reserva unidades.
 3. Valida stock y reserva. El plazo de diez minutos sigue contando al recargar. Al vencer o simular un pago fallido, las unidades se liberan y conservas el carrito.
-4. Escoge un método de pago de prueba y confirma. En el dashboard, avanza la comanda desde **Cocina** y completa los envíos despachados desde **Pedidos**. La tienda refleja cada cambio en «Mis pedidos». El recojo omite «En camino».
+4. Elige un método de pago simulado. En Tarjeta, escribe un número, nombres y CVV ficticios. El pedido conserva solo los últimos cuatro dígitos. En Billetera digital, elige Yape o Plin e ingresa el código de operación simulado. Ambos campos se recuperan al recargar mientras la reserva esté vigente. En Efectivo puedes confirmar directamente. En el dashboard, avanza la comanda desde **Cocina** y completa los envíos despachados desde **Pedidos**. La tienda refleja cada cambio en «Mis pedidos». El recojo omite «En camino».
 
 ## Probar la reposición
 

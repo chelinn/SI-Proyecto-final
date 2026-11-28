@@ -1,10 +1,10 @@
 import { products, productById, imageOf, money, icon, packId, packFlavors, packSize } from './products.js?v=fotos-marca';
 import { initHero } from './hero.js?v=fotos-marca';
-import { storageKey, readState, transact, activeHold, activeLot, available, reserveCart, payHold, orderCode, journey, paymentMethods, entries, totalFor, feeFor, orderTotal, validPack, completePacks, stockNeeded, packDescription, orderProductName } from './operations.js';
+import { storageKey, readState, transact, activeHold, activeLot, available, reserveCart, payHold, orderCode, journey, paymentMethods, checkoutMethods, wallets, walletPayment, cardPayment, completedPayment, entries, totalFor, feeFor, orderTotal, validPack, completePacks, stockNeeded, packDescription, orderProductName } from './operations.js';
 
 const categories = ['Todos', 'Especiales', 'Packs'];
 const cartActions = ['add', 'favorite', 'removeLater', 'inc', 'dec', 'remove', 'moveLater',
-  'substitute', 'testStock', 'reserve', 'confirm', 'editCart', 'failPayment', 'wait', 'unwait', 'packRemove'];
+  'substitute', 'testStock', 'reserve', 'editCart', 'failPayment', 'wait', 'unwait', 'packRemove'];
 const $ = selector => document.querySelector(selector);
 
 let state = readState();
@@ -206,16 +206,47 @@ function countdown() {
   time.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+function renderPaymentForm(reservation) {
+  const method = reservation.payment;
+  const draft = reservation.paymentDrafts?.[walletPayment];
+  const operation = /^\d{1,12}$/.test(draft?.operation || '') ? draft.operation : '';
+  return `<form id="checkout-payment-form" autocomplete="off" data-method="${method ?? ''}" data-hold="${reservation.number}">
+    ${method === cardPayment ? `<fieldset class="payment-form-fields"><legend>Datos de tarjeta</legend>
+      <p class="hint" id="card-help">Pago simulado. Usa datos ficticios. Escribe de 13 a 19 dígitos para la tarjeta y de 3 a 4 para el CVV.</p>
+      <label>Número de tarjeta
+        <input type="text" data-card-field="number" inputmode="numeric" maxlength="37" pattern="[0-9 ]{13,37}" aria-describedby="card-help" required>
+      </label>
+      <label>Nombres del titular
+        <input type="text" data-card-field="holder" maxlength="100" aria-describedby="card-help" required>
+      </label>
+      <label>CVV
+        <input type="password" data-card-field="cvv" inputmode="numeric" maxlength="4" pattern="[0-9]{3,4}" aria-describedby="card-help" required>
+      </label>
+    </fieldset>` : method === walletPayment ? `<fieldset class="payment-form-fields"><legend>Billetera digital</legend>
+      <label>Billetera de prueba
+        <select name="wallet" required>
+          <option value="">Selecciona una opción</option>
+          ${wallets.map(wallet => `<option${draft?.wallet === wallet ? ' selected' : ''}>${wallet}</option>`).join('')}
+        </select>
+      </label>
+      <label>Código de operación simulado
+        <input type="text" name="operation" value="${operation}" inputmode="numeric" maxlength="12" pattern="[0-9]{3,12}" required>
+      </label>
+    </fieldset>` : ''}
+    <button class="primary-btn checkout-submit" type="submit" data-confirm${completedPayment(reservation) ? '' : ' disabled'}>Confirmar pedido</button>
+  </form>`;
+}
+
 function renderCheckout(reservation) {
   return `<div class="reservation-timer"><span>Tiempo restante de reserva</span><time id="hold-clock"></time></div>
-    <p class="demo-note">Compra de demostración. Selecciona un método de prueba para continuar.</p>
+    <p class="demo-note">Compra simulada. Selecciona un método de pago.</p>
     <ul class="checkout-list">${entries(reservation.items).map(([id, quantity]) => `<li>${quantity} × ${productById[id].name}</li>`).join('')}</ul>
     ${packList(reservation.packs)}
     ${totals(reservation.items, reservation.fulfillment)}
     <fieldset class="checkout-fields"><legend>Método de pago de prueba</legend>
-      ${paymentMethods.map((method, index) => `<label><input type="radio" name="payment" value="${index}"${reservation.payment === index ? ' checked' : ''}> ${method}</label>`).join('')}
+      ${checkoutMethods.map(index => `<label><input type="radio" name="payment" value="${index}"${reservation.payment === index ? ' checked' : ''}> ${paymentMethods[index]}</label>`).join('')}
     </fieldset>
-    <button class="primary-btn checkout-submit" type="button" data-confirm${reservation.payment == null ? ' disabled' : ''}>Confirmar pedido de prueba</button>
+    <div id="payment-form-slot">${renderPaymentForm(reservation)}</div>
     <button class="text-btn" type="button" data-fail-payment>Simular pago fallido</button><br>
     <button class="text-btn" type="button" data-edit-cart>Cancelar reserva y editar carrito</button>`;
 }
@@ -224,8 +255,23 @@ function renderCart() {
   const active = cartBody.contains(document.activeElement) ? document.activeElement : null;
   const items = entries(state.cart);
   const message = cartMessage ? `<p class="stock-note" role="status">${cartMessage}</p>` : '';
-  if (activeHold(state)) {
-    cartBody.innerHTML = renderCheckout(state.reservation);
+  const hold = activeHold(state);
+  if (hold) {
+    const previous = $('#checkout-payment-form');
+    const card = cart.open && hold.payment === cardPayment &&
+      previous?.dataset.hold === String(hold.number) && previous.dataset.method === String(cardPayment)
+      ? cardInputs(previous) : null;
+    cartBody.innerHTML = renderCheckout(hold);
+    if (card) {
+      const form = $('#checkout-payment-form');
+      for (const input of form.querySelectorAll('[data-card-field]')) input.value = card[input.dataset.cardField];
+      form.querySelector('[data-confirm]').disabled = !completedPayment(hold, card);
+      if (active?.dataset.cardField) form.querySelector(`[data-card-field="${active.dataset.cardField}"]`)?.focus({ preventScroll: true });
+    }
+    if (active?.matches('input[name="payment"], #checkout-payment-form select')) {
+      [...cartBody.querySelectorAll('input,select')].find(control =>
+        control.name === active.name && (!active.matches('input') || control.value === active.value))?.focus({ preventScroll: true });
+    }
     countdown();
     return;
   }
@@ -399,8 +445,8 @@ function reserve() {
   $('input[name="payment"]')?.focus();
 }
 
-function confirmOrder(number) {
-  if (!payHold(state, number)) {
+function confirmOrder(number, card) {
+  if (!payHold(state, number, card)) {
     refreshStore();
     announce(cartMessage || 'La reserva ya cambió o el pago no se pudo confirmar.');
     return;
@@ -492,7 +538,6 @@ document.addEventListener('click', event => {
       syncCart();
     }
     if ('reserve' in data) reserve();
-    if ('confirm' in data) confirmOrder(holdNumber);
     if ('editCart' in data || 'failPayment' in data) {
       if (holdNumber == null || activeHold(state)?.number !== holdNumber) return;
       state.reservation = null;
@@ -511,18 +556,88 @@ document.addEventListener('click', event => {
   });
 });
 
+function cardInputs(form) {
+  return Object.fromEntries([...form.querySelectorAll('[data-card-field]')].map(input => [input.dataset.cardField, input.value]));
+}
+
+function saveWalletField(form, name, value) {
+  const number = activeHold(state)?.number;
+  const valid = name === 'wallet' ? wallets.includes(value) : /^\d{1,12}$/.test(value);
+  update(() => {
+    const hold = activeHold(state);
+    if (!hold || hold.number !== number || hold.payment !== walletPayment) {
+      renderCart();
+      return;
+    }
+    hold.paymentDrafts ??= {};
+    const draft = hold.paymentDrafts[walletPayment] ??= {};
+    if (valid) draft[name] = value;
+    else delete draft[name];
+    if (!form.isConnected) return;
+    form.querySelector('[data-confirm]').disabled = !completedPayment(hold) ||
+      form.elements.wallet.value !== draft.wallet || form.elements.operation.value !== draft.operation;
+  });
+}
+
+cart.addEventListener('input', event => {
+  const { form, name, value } = event.target;
+  if (form?.id !== 'checkout-payment-form') return;
+  if (form.dataset.method === String(cardPayment)) {
+    const hold = activeHold(state);
+    form.querySelector('[data-confirm]').disabled = hold?.payment !== cardPayment || !completedPayment(hold, cardInputs(form));
+  }
+  if (form.dataset.method === String(walletPayment) && name === 'operation') {
+    form.querySelector('[data-confirm]').disabled = true;
+    saveWalletField(form, name, value);
+  }
+});
+
 cart.addEventListener('change', event => {
-  const { name, value } = event.target;
+  const { name, value, form } = event.target;
+  if (form?.id === 'checkout-payment-form') {
+    if (form.dataset.method === String(walletPayment) && name === 'wallet') {
+      form.querySelector('[data-confirm]').disabled = true;
+      saveWalletField(form, name, value);
+    }
+    return;
+  }
   const number = activeHold(state)?.number;
   update(() => {
-    if (name === 'fulfillment' && !activeHold(state)) state.fulfillment = value;
-    if (name === 'payment' && number != null && activeHold(state)?.number === number && Object.hasOwn(paymentMethods, value)) {
-      state.reservation.payment = Number(value);
-      $('[data-confirm]').disabled = false;
+    const hold = activeHold(state);
+    if (name === 'fulfillment' && !hold) state.fulfillment = value;
+    if (name === 'payment' && hold && hold.number === number && checkoutMethods.some(method => String(method) === value)) {
+      hold.payment = Number(value);
+      $('#payment-form-slot').innerHTML = renderPaymentForm(hold);
       return;
     }
     renderCart();
   });
+});
+
+cart.addEventListener('submit', event => {
+  const form = event.target;
+  if (form.id !== 'checkout-payment-form') return;
+  event.preventDefault();
+  const number = activeHold(state)?.number;
+  const method = form.dataset.method;
+  const card = cardInputs(form);
+  const submitted = new FormData(form);
+  update(() => {
+    const hold = activeHold(state);
+    const details = completedPayment(hold, card);
+    const matchesDraft = details && (hold.payment !== walletPayment ||
+      Object.entries(details).every(([name, value]) => submitted.get(name) === value));
+    if (number == null || hold?.number !== number || method !== String(hold.payment) || !matchesDraft) {
+      renderCart();
+      announce(cartMessage || 'Revisa los datos de prueba antes de confirmar.');
+      return;
+    }
+    confirmOrder(number, card);
+  });
+});
+
+cart.addEventListener('close', () => {
+  for (const field of cart.querySelectorAll('[data-card-field]')) field.value = '';
 });
 
 for (const dialog of document.querySelectorAll('dialog')) {
